@@ -1,4 +1,4 @@
-import math
+versiones_experimentales/motor_poisson_futbol_v1_1 (1).py
 
 VERSION = "Poisson Experimental 1.1 - momios con push"
 MAX_GOLES = 10
