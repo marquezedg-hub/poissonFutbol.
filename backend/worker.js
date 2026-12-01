@@ -42,7 +42,32 @@ function poisson(k, lambda) {
 }
 const sum = values => values.reduce((a, b) => a + b, 0);
 
-function calculate(home, away, homeName, awayName) {
+async function leagueAverages(leagueId, season, apiKey) {
+  // Promedios reales de la competición: solo partidos finalizados de esa liga y temporada.
+  const first = await apiFetch("/fixtures?league="+leagueId+"&season="+season+"&status=FT&page=1", CACHE_TTL_STATS, apiKey);
+  const paging = first.paging || {};
+  const totalPages = Math.max(1, Number(paging.total) || 1);
+  let fixtures = [...(first.response || [])];
+  // Consultar páginas en grupos pequeños para respetar los límites del proveedor.
+  for (let start = 2; start <= totalPages; start += 3) {
+    const pages = [];
+    for (let page = start; page < Math.min(start + 3, totalPages + 1); page++) {
+      pages.push(apiFetch("/fixtures?league="+leagueId+"&season="+season+"&status=FT&page="+page, CACHE_TTL_STATS, apiKey));
+    }
+    const batches = await Promise.all(pages);
+    for (const batch of batches) fixtures.push(...(batch.response || []));
+  }
+  const finished = fixtures.filter(x => x.fixture?.status?.short === "FT" &&
+    Number.isFinite(Number(x.goals?.home)) && Number.isFinite(Number(x.goals?.away)));
+  if (!finished.length) throw new Error("API-Football no devolvió partidos finalizados suficientes para calcular los promedios de liga.");
+  return {
+    home: sum(finished.map(x => Number(x.goals.home))) / finished.length,
+    away: sum(finished.map(x => Number(x.goals.away))) / finished.length,
+    matches: finished.length
+  };
+}
+
+function calculate(home, away, homeName, awayName, leagueGoals) {
   const p = x => x * 100;
   const avg = (n, d) => d > 0 ? n / d : null;
   const hPlayed = home.fixtures.played.home;
@@ -51,8 +76,8 @@ function calculate(home, away, homeName, awayName) {
   const hGA = home.goals.against.total.home;
   const aGF = away.goals.for.total.away;
   const aGA = away.goals.against.total.away;
-  const leagueHome = Number(home.goals.for.average.home);
-  const leagueAway = Number(home.goals.for.average.away);
+  const leagueHome = Number(leagueGoals.home);
+  const leagueAway = Number(leagueGoals.away);
   const required = [hPlayed, aPlayed, hGF, hGA, aGF, aGA, leagueHome, leagueAway];
   if (required.some(v => v === null || v === undefined || !Number.isFinite(Number(v))) ||
       hPlayed <= 0 || aPlayed <= 0 || leagueHome <= 0 || leagueAway <= 0) {
@@ -95,6 +120,7 @@ function calculate(home, away, homeName, awayName) {
     teamGoals:pl.map((v,k)=>({goals:k,home:p(v),away:p(pv[k])})),
     topScores:scores.slice(0,10).map(s=>({...s,probability:p(s.probability)})),
     coverage:p(coverage), residual:p(Math.max(0,1-coverage)),
+    leagueAverages:{home:leagueHome,away:leagueAway,matches:leagueGoals.matches},
     dataSource:"API-Football",
     method:"Poisson Original 1.0 · matriz 0–10 · fórmulas originales"
   };
@@ -136,11 +162,12 @@ export default {
         if (!fixture) return json({error:"No se encontró el partido."},404,origin);
         const leagueId = fixture.league.id, season = fixture.league.season;
         const homeId = fixture.teams.home.id, awayId = fixture.teams.away.id;
-        const [homeStats,awayStats] = await Promise.all([
+        const [homeStats,awayStats,leagueGoals] = await Promise.all([
           apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+homeId,CACHE_TTL_STATS,env.API_FOOTBALL_KEY),
-          apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+awayId,CACHE_TTL_STATS,env.API_FOOTBALL_KEY)
+          apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+awayId,CACHE_TTL_STATS,env.API_FOOTBALL_KEY),
+          leagueAverages(leagueId,season,env.API_FOOTBALL_KEY)
         ]);
-        const analysis = calculate(homeStats.response,awayStats.response,fixture.teams.home.name,fixture.teams.away.name);
+        const analysis = calculate(homeStats.response,awayStats.response,fixture.teams.home.name,fixture.teams.away.name,leagueGoals);
         return json({fixture:{id:fixture.fixture.id,date:fixture.fixture.date,league:analysis.competition,
           home:fixture.teams.home,away:fixture.teams.away},analysis},200,origin);
       }
