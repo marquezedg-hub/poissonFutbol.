@@ -115,7 +115,7 @@ export default {
       if (url.pathname === "/api/health") return json({ok:true,service:"Poisson Futbol API"},200,origin);
       if (url.pathname === "/api/fixtures") {
         const date = url.searchParams.get("date");
-        if (!date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return json({error:"Fecha inválida. Usa YYYY-MM-DD."},400,origin);
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({error:"Fecha inválida. Usa YYYY-MM-DD."},400,origin);
         const data = await apiFetch("/fixtures?date="+date, CACHE_TTL_FIXTURES, env.API_FOOTBALL_KEY);
         const fixtures = (data.response || []).map(x => ({
           id:x.fixture.id, date:x.fixture.date, timestamp:x.fixture.timestamp,
@@ -130,7 +130,7 @@ export default {
       }
       if (url.pathname === "/api/analyze") {
         const id = url.searchParams.get("fixture");
-        if (!id || !/^\\d+$/.test(id)) return json({error:"Identificador de partido inválido."},400,origin);
+        if (!id || !/^\d+$/.test(id)) return json({error:"Identificador de partido inválido."},400,origin);
         const fixtureData = await apiFetch("/fixtures?id="+id, CACHE_TTL_FIXTURES, env.API_FOOTBALL_KEY);
         const fixture = fixtureData.response?.[0];
         if (!fixture) return json({error:"No se encontró el partido."},404,origin);
