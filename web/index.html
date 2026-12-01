@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<meta name="description" content="Analizador de fútbol con distribución de Poisson">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<title>Poisson Fútbol</title>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="ball">⚽</span><div><h1>POISSON FÚTBOL</h1><p>ANÁLISIS MATEMÁTICO DE PARTIDOS</p></div></div>
+  <span class="version">WEB · 1.0</span>
+</header>
+<main>
+<section class="intro">
+  <h2>Analiza un partido</h2>
+  <p>Introduce las estadísticas de rendimiento en casa y fuera. El cálculo conserva las fórmulas del motor Poisson original.</p>
+</section>
+<form id="analysis-form">
+<section class="panel">
+<h3>1. Partido</h3>
+<div class="two">
+<label>Equipo local<input id="local" required placeholder="Ej. América"></label>
+<label>Equipo visitante<input id="visitante" required placeholder="Ej. Tigres"></label>
+</div>
+</section>
+<section class="panel">
+<h3>2. Equipo local · partidos en casa</h3>
+<div class="three">
+<label>Partidos jugados<input id="pjLocal" type="number" min="1" step="1" required value="10"></label>
+<label>Goles anotados<input id="gfLocal" type="number" min="0" step="0.1" required value="15"></label>
+<label>Goles recibidos<input id="gcLocal" type="number" min="0" step="0.1" required value="10"></label>
+</div>
+</section>
+<section class="panel">
+<h3>3. Equipo visitante · partidos fuera</h3>
+<div class="three">
+<label>Partidos jugados<input id="pjVisita" type="number" min="1" step="1" required value="10"></label>
+<label>Goles anotados<input id="gfVisita" type="number" min="0" step="0.1" required value="12"></label>
+<label>Goles recibidos<input id="gcVisita" type="number" min="0" step="0.1" required value="10"></label>
+</div>
+</section>
+<section class="panel">
+<h3>4. Promedios de goles de la liga</h3>
+<div class="two">
+<label>Promedio local en liga<input id="mediaLocal" type="number" min="0.01" step="0.01" required value="1.50"></label>
+<label>Promedio visitante en liga<input id="mediaVisita" type="number" min="0.01" step="0.01" required value="1.20"></label>
+</div>
+</section>
+<button class="primary" type="submit">CALCULAR ANÁLISIS POISSON</button>
+</form>
+<div id="error" class="error" role="alert"></div>
+<section id="results" hidden>
+<div class="panel result-head"><h2>Resultados del análisis</h2><p id="fixture"></p><div class="lambdas" id="lambdas"></div></div>
+<div class="panel"><h3>Probabilidades 1X2</h3><div id="oneXtwo" class="market-grid"></div></div>
+<div class="panel"><h3>Ambos equipos anotan (BTTS)</h3><div id="btts" class="market-grid"></div></div>
+<div class="panel"><h3>Over / Under · goles totales</h3><div class="table-wrap"><table><thead><tr><th>Línea</th><th>Over</th><th>Momio justo</th><th>Under</th><th>Momio justo</th><th>Push</th></tr></thead><tbody id="totals"></tbody></table></div></div>
+<div class="panel"><h3>Probabilidad de goles por equipo</h3><div class="table-wrap"><table><thead><tr><th>Goles</th><th id="localHead">Local</th><th id="visitanteHead">Visitante</th></tr></thead><tbody id="teamGoals"></tbody></table></div></div>
+<div class="panel"><h3>10 marcadores exactos más probables</h3><div id="scores" class="score-grid"></div></div>
+<div class="panel coverage" id="coverage"></div>
+<button class="secondary" type="button" onclick="window.print()">Imprimir / Guardar análisis</button>
+</section>
+<footer><p>Poisson Fútbol · Herramienta matemática de apoyo. No garantiza resultados deportivos.</p><p>Los cálculos se realizan en tu dispositivo.</p></footer>
+</main>
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body></html>
