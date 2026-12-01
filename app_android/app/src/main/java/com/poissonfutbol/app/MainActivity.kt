@@ -1,4 +1,3 @@
-app_android/app/src/main/java/com/poissonfutbol/app/MainActivity.kt
 package com.poissonfutbol.app
 
 import android.app.Activity
