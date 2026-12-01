@@ -1,0 +1,14 @@
+{
+  "name": "Poisson Fútbol",
+  "short_name": "Poisson Fútbol",
+  "description": "Analizador de partidos de fútbol con distribución de Poisson",
+  "lang": "es-MX",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f5f8",
+  "theme_color": "#10243a",
+  "icons": [
+    {"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}
+  ]
+}
