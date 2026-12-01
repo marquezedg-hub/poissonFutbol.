@@ -4,7 +4,7 @@ const dateKey = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),Str
 const fmtTime = value => new Intl.DateTimeFormat("es-MX",{hour:"2-digit",minute:"2-digit"}).format(new Date(value));
 const pct = x => Number(x).toFixed(2)+"%";
 const odds = x => x && x>0 ? Number(x).toFixed(2) : "—";
-function setMessage(text,kind=""){$("message").textContent=text;$("message").className="message "+kind;}
+function setMessage(text,kind=""){$("message").textContent=text;$("message").className="message "+kind;$("message").hidden=!text;}
 function api(path){
  if(!state.apiBase) throw new Error("Primero configura la URL del servidor en el botón ⚙. La clave privada no se introduce en esta pantalla.");
  return fetch(state.apiBase.replace(/\/$/,"")+path).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||"No se pudo consultar el servidor.");return data;});
