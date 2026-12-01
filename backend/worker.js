@@ -15,13 +15,13 @@ function json(data, status = 200, origin = "*") {
   });
 }
 
-async function apiFetch(path, ttl = 300) {
+async function apiFetch(path, ttl = 300, apiKey) {
   const cache = caches.default;
   const cacheKey = new Request("https://poisson-cache.invalid/" + encodeURIComponent(path));
   const cached = await cache.match(cacheKey);
   if (cached) return cached.json();
   const response = await fetch(API + path, {
-    headers: { "x-apisports-key": API_KEY }
+    headers: { "x-apisports-key": apiKey }
   });
   if (!response.ok) throw new Error("El proveedor de fútbol respondió HTTP " + response.status);
   const data = await response.json();
@@ -116,7 +116,7 @@ export default {
       if (url.pathname === "/api/fixtures") {
         const date = url.searchParams.get("date");
         if (!date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return json({error:"Fecha inválida. Usa YYYY-MM-DD."},400,origin);
-        const data = await apiFetch("/fixtures?date="+date, CACHE_TTL_FIXTURES);
+        const data = await apiFetch("/fixtures?date="+date, CACHE_TTL_FIXTURES, env.API_FOOTBALL_KEY);
         const fixtures = (data.response || []).map(x => ({
           id:x.fixture.id, date:x.fixture.date, timestamp:x.fixture.timestamp,
           status:x.fixture.status.short, statusLong:x.fixture.status.long,
@@ -131,14 +131,14 @@ export default {
       if (url.pathname === "/api/analyze") {
         const id = url.searchParams.get("fixture");
         if (!id || !/^\\d+$/.test(id)) return json({error:"Identificador de partido inválido."},400,origin);
-        const fixtureData = await apiFetch("/fixtures?id="+id, CACHE_TTL_FIXTURES);
+        const fixtureData = await apiFetch("/fixtures?id="+id, CACHE_TTL_FIXTURES, env.API_FOOTBALL_KEY);
         const fixture = fixtureData.response?.[0];
         if (!fixture) return json({error:"No se encontró el partido."},404,origin);
         const leagueId = fixture.league.id, season = fixture.league.season;
         const homeId = fixture.teams.home.id, awayId = fixture.teams.away.id;
         const [homeStats,awayStats] = await Promise.all([
-          apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+homeId,CACHE_TTL_STATS),
-          apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+awayId,CACHE_TTL_STATS)
+          apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+homeId,CACHE_TTL_STATS,env.API_FOOTBALL_KEY),
+          apiFetch("/teams/statistics?league="+leagueId+"&season="+season+"&team="+awayId,CACHE_TTL_STATS,env.API_FOOTBALL_KEY)
         ]);
         const analysis = calculate(homeStats.response,awayStats.response,fixture.teams.home.name,fixture.teams.away.name);
         return json({fixture:{id:fixture.fixture.id,date:fixture.fixture.date,league:analysis.competition,
