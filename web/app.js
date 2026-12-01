@@ -1,34 +1,107 @@
-const $=id=>document.getElementById(id);
-const num=id=>Number($(id).value);
-const pct=x=>(x*100).toFixed(2)+"%";
-const odd=x=>x>0?(1/x).toFixed(2):"N/D";
-const sum=a=>a.reduce((s,x)=>s+x,0);
-function poisson(k,lambda){return Math.pow(lambda,k)*Math.exp(-lambda)/factorial(k)}
-function factorial(n){let x=1;for(let i=2;i<=n;i++)x*=i;return x}
-function metric(label,p){return '<div class="metric"><span>'+label+'</span><strong>'+pct(p)+'</strong><small>Momio justo: '+odd(p)+'</small></div>'}
-$("analysis-form").addEventListener("submit",e=>{
- e.preventDefault();$("error").textContent="";
- const local=$("local").value.trim(),visitante=$("visitante").value.trim();
- const pjL=num("pjLocal"),gfL=num("gfLocal"),gcL=num("gcLocal"),pjV=num("pjVisita"),gfV=num("gfVisita"),gcV=num("gcVisita"),mL=num("mediaLocal"),mV=num("mediaVisita");
- if(!local||!visitante||pjL<=0||pjV<=0||mL<=0||mV<=0||[gfL,gcL,gfV,gcV].some(x=>x<0)||![pjL,gfL,gcL,pjV,gfV,gcV,mL,mV].every(Number.isFinite)){$("error").textContent="Revisa los datos: partidos y promedios deben ser mayores que cero; los goles no pueden ser negativos.";return}
- // Fórmulas originales del motor Poisson: no modificar.
- const promGfL=gfL/pjL,promGcL=gcL/pjL,promGfV=gfV/pjV,promGcV=gcV/pjV;
- const FAL=promGfL/mL,FDL=promGcL/mV,FAV=promGfV/mV,FDV=promGcV/mL;
- const lamL=FAL*FDV*mL,lamV=FAV*FDL*mV,lamT=lamL+lamV;
- if(![lamL,lamV,lamT].every(Number.isFinite)||lamL<0||lamV<0){$("error").textContent="No se pudieron calcular los goles esperados con esos datos.";return}
- const pL=Array.from({length:11},(_,k)=>poisson(k,lamL)),pV=Array.from({length:11},(_,k)=>poisson(k,lamV));
- const matrix=pL.map(a=>pV.map(b=>a*b));let home=0,draw=0,away=0,bttsYes=0,bttsNo=0,cov=0;
- for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){const p=matrix[i][j];cov+=p;if(i>j)home+=p;else if(i===j)draw+=p;else away+=p;if(i>0&&j>0)bttsYes+=p;else bttsNo+=p}
- $("fixture").textContent=local+" vs "+visitante;
- $("lambdas").innerHTML=[["λ local · "+local,lamL],["λ visitante · "+visitante,lamV],["λ total",lamT]].map(([a,b])=>'<div class="lambda"><span>'+a+'</span><strong>'+b.toFixed(3)+'</strong></div>').join("");
- $("oneXtwo").innerHTML=metric("Gana "+local,home)+metric("Empate",draw)+metric("Gana "+visitante,away);
- $("btts").innerHTML=metric("Sí",bttsYes)+metric("No",bttsNo);
- const lines=[.5,1,1.5,2,2.5,3,3.5,4,4.5,5];
- $("totals").innerHTML=lines.map(line=>{let over=0,under=0,push=0;for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){let g=i+j,p=matrix[i][j];if(g>line)over+=p;else if(g<line)under+=p;else push+=p}return '<tr><td>'+line+'</td><td>'+pct(over)+'</td><td>'+odd(over)+'</td><td>'+pct(under)+'</td><td>'+odd(under)+'</td><td>'+pct(push)+'</td></tr>'}).join("");
- $("localHead").textContent=local;$("visitanteHead").textContent=visitante;
- $("teamGoals").innerHTML=pL.map((p,k)=>'<tr><td>'+k+'</td><td>'+pct(p)+'</td><td>'+pct(pV[k])+'</td></tr>').join("");
- const scores=[];for(let i=0;i<=10;i++)for(let j=0;j<=10;j++)scores.push({p:matrix[i][j],i,j});scores.sort((a,b)=>b.p-a.p);
- $("scores").innerHTML=scores.slice(0,10).map(s=>'<div class="score"><span>'+local+' <strong>'+s.i+' - '+s.j+'</strong> '+visitante+'</span><strong>'+pct(s.p)+'</strong></div>').join("");
- $("coverage").innerHTML='<strong>Cobertura de la matriz 0–10:</strong> '+pct(cov)+'<br><strong>Cola residual no incluida:</strong> '+pct(Math.max(0,1-cov))+'<br><br>Los mercados se calculan con la matriz de marcadores 0–10. La cola residual se muestra por separado y no se redistribuye.';
- $("results").hidden=false;$("results").scrollIntoView({behavior:"smooth"});
-});
+const $ = id => document.getElementById(id);
+const state = {date:new Date(),fixtures:[],filter:"all",apiBase:localStorage.getItem("poissonApiBase")||""};
+const dateKey = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+const fmtTime = value => new Intl.DateTimeFormat("es-MX",{hour:"2-digit",minute:"2-digit"}).format(new Date(value));
+const pct = x => Number(x).toFixed(2)+"%";
+const odds = x => x && x>0 ? Number(x).toFixed(2) : "—";
+function setMessage(text,kind=""){$("message").textContent=text;$("message").className="message "+kind;}
+function api(path){
+ if(!state.apiBase) throw new Error("Primero configura la URL del servidor en el botón ⚙. La clave privada no se introduce en esta pantalla.");
+ return fetch(state.apiBase.replace(/\/$/,"")+path).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||"No se pudo consultar el servidor.");return data;});
+}
+function category(f){
+ const n=(f.league.name+" "+f.league.country+" "+f.league.round).toLowerCase();
+ if(/champions|europa league|conference league|libertadores|sudamericana|concacaf|nations league|world cup|copa américa|afcon|asian cup/.test(n))return "international";
+ if(/cup|copa|coppa|pokal|coupe|fa trophy|super cup|supercopa/.test(n))return "cup";
+ return "league";
+}
+function renderFixtures(){
+ const filtered=state.fixtures.filter(f=>state.filter==="all"||category(f)===state.filter);
+ $("matchCount").textContent=filtered.length+" partidos";
+ $("fixtures").innerHTML="";
+ if(!filtered.length){setMessage(state.fixtures.length?"No hay partidos en este filtro.":"No se encontraron encuentros para esta fecha.");return;}
+ setMessage("");
+ const groups=new Map();
+ filtered.forEach(f=>{const key=f.league.id+"-"+f.league.season; if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);});
+ for(const games of groups.values()){
+  const l=games[0].league, section=document.createElement("section");section.className="competition";
+  const head=document.createElement("div");head.className="competition-head";
+  const img=document.createElement("img");img.src=l.logo||"";img.alt="";img.onerror=()=>img.hidden=true;
+  const title=document.createElement("div");title.className="competition-name";
+  const strong=document.createElement("b");strong.textContent=l.name;
+  const sub=document.createElement("small");sub.textContent=[l.country,"Temporada "+l.season].filter(Boolean).join(" · ");
+  title.append(strong,sub);head.append(img,title);section.append(head);
+  games.sort((a,b)=>new Date(a.date)-new Date(b.date)).forEach(f=>section.append(makeFixture(f)));
+  $("fixtures").append(section);
+ }
+}
+function makeFixture(f){
+ const card=document.createElement("button");card.className="fixture";card.type="button";
+ const status=document.createElement("span");status.className="fixture-time";
+ const live=["1H","2H","HT","ET","P","LIVE"].includes(f.status);
+ status.textContent=live?(f.elapsed!==null?f.elapsed+"'":f.status):fmtTime(f.date);
+ const teams=document.createElement("span");teams.className="fixture-teams";
+ for(const [team,goals] of [[f.home,f.goals.home],[f.away,f.goals.away]]){
+  const row=document.createElement("span");row.className="team-row";
+  const logo=document.createElement("img");logo.src=team.logo||"";logo.alt="";logo.onerror=()=>logo.hidden=true;
+  const name=document.createElement("span");name.textContent=team.name;
+  const score=document.createElement("b");score.textContent=goals===null?"":goals;
+  row.append(logo,name,score);teams.append(row);
+ }
+ const chevron=document.createElement("span");chevron.className="chevron";chevron.textContent="›";
+ card.append(status,teams,chevron);card.addEventListener("click",()=>loadAnalysis(f));return card;
+}
+async function loadFixtures(){
+ $("matchDate").value=dateKey(state.date);$("analysis").hidden=true;$("fixtures").hidden=false;
+ $("listHeading");setMessage("Cargando calendario oficial…");
+ $("fixtures").innerHTML="";$("matchCount").textContent="…";
+ try{
+  const data=await api("/api/fixtures?date="+dateKey(state.date));state.fixtures=data.fixtures||[];
+  renderFixtures();
+ }catch(e){setMessage(e.message,"error");$("matchCount").textContent="—";}
+}
+function metric(label,obj){
+ const box=document.createElement("div");box.className="metric";
+ const name=document.createElement("span");name.textContent=label;
+ const val=document.createElement("b");val.textContent=pct(obj.probability);
+ const odd=document.createElement("small");odd.textContent="Momio justo "+odds(obj.fairOdds);
+ box.append(name,val,odd);return box;
+}
+function panel(title,child){
+ const p=document.createElement("section");p.className="data-panel";
+ const h=document.createElement("h3");h.textContent=title;p.append(h,child);return p;
+}
+function renderAnalysis(data){
+ const a=data.analysis,root=$("analysisContent");root.innerHTML="";
+ const head=document.createElement("div");head.className="analysis-match";
+ const comp=document.createElement("div");comp.className="eyebrow";comp.textContent=a.competition.name+" · "+a.competition.season;
+ const names=document.createElement("h2");names.textContent=a.teams.home+" vs "+a.teams.away;
+ const date=document.createElement("p");date.textContent=new Intl.DateTimeFormat("es-MX",{dateStyle:"full",timeStyle:"short"}).format(new Date(data.fixture.date));
+ const lambdas=document.createElement("div");lambdas.className="lambda-row";
+ [["λ "+a.teams.home,a.lambdas.home],["λ "+a.teams.away,a.lambdas.away],["λ total",a.lambdas.total]].forEach(([n,v])=>{const d=document.createElement("div");d.innerHTML="<small></small><b></b>";d.children[0].textContent=n;d.children[1].textContent=Number(v).toFixed(3);lambdas.append(d);});
+ head.append(comp,names,date,lambdas);root.append(head);
+ const market=document.createElement("div");market.className="metric-grid";market.append(metric("Gana "+a.teams.home,a.oneXtwo.home),metric("Empate",a.oneXtwo.draw),metric("Gana "+a.teams.away,a.oneXtwo.away));
+ root.append(panel("Probabilidades 1X2",market));
+ const btts=document.createElement("div");btts.className="metric-grid two-col";btts.append(metric("Ambos anotan · Sí",a.btts.yes),metric("Ambos anotan · No",a.btts.no));root.append(panel("Ambos equipos anotan",btts));
+ const totals=document.createElement("div");totals.className="table-scroll";
+ const table=document.createElement("table");table.innerHTML="<thead><tr><th>Línea</th><th>Over</th><th>Momio</th><th>Under</th><th>Momio</th><th>Push</th></tr></thead>";
+ const tbody=document.createElement("tbody");a.totals.forEach(t=>{const tr=document.createElement("tr");[t.line,pct(t.over.probability),odds(t.over.fairOdds),pct(t.under.probability),odds(t.under.fairOdds),pct(t.push)].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td)});tbody.append(tr)});table.append(tbody);totals.append(table);root.append(panel("Over / Under · goles totales",totals));
+ const scores=document.createElement("div");scores.className="score-list";a.topScores.forEach(s=>{const row=document.createElement("div");row.className="score-row";const label=document.createElement("b");label.textContent=s.home+" - "+s.away;const val=document.createElement("span");val.textContent=pct(s.probability);row.append(label,val);scores.append(row)});root.append(panel("10 marcadores exactos más probables",scores));
+ const note=document.createElement("p");note.className="coverage-note";note.textContent="Cobertura matriz 0–10: "+pct(a.coverage)+" · Cola residual: "+pct(a.residual)+". La cola no se redistribuye. Fuente: API-Football. Fórmulas: Poisson Original 1.0.";root.append(note);
+}
+async function loadAnalysis(f){
+ $("fixtures").hidden=true;$("analysis").hidden=false;$("analysisContent").innerHTML='<div class="loading">Consultando estadísticas de esta competición…</div>';
+ $("analysis").scrollIntoView({behavior:"smooth",block:"start"});
+ try{const data=await api("/api/analyze?fixture="+f.id);renderAnalysis(data);}
+ catch(e){const box=document.createElement("div");box.className="message error";box.textContent=e.message;$("analysisContent").replaceChildren(box);}
+}
+$("settingsToggle").addEventListener("click",()=>{$("settings").hidden=!$("settings").hidden;$("apiBase").value=state.apiBase;});
+$("saveApi").addEventListener("click",()=>{state.apiBase=$("apiBase").value.trim().replace(/\/$/,"");localStorage.setItem("poissonApiBase",state.apiBase);$("settings").hidden=true;loadFixtures();});
+$("prevDay").addEventListener("click",()=>{state.date.setDate(state.date.getDate()-1);loadFixtures();});
+$("nextDay").addEventListener("click",()=>{state.date.setDate(state.date.getDate()+1);loadFixtures();});
+$("today").addEventListener("click",()=>{state.date=new Date();loadFixtures();});
+$("matchDate").addEventListener("change",e=>{const [y,m,d]=e.target.value.split("-").map(Number);state.date=new Date(y,m-1,d);loadFixtures();});
+document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));state.filter=b.dataset.filter;renderFixtures();}));
+$("backToFixtures").addEventListener("click",()=>{$("analysis").hidden=true;$("fixtures").hidden=false;window.scrollTo({top:0,behavior:"smooth"});});
+$("matchDate").value=dateKey(state.date);
+if(state.apiBase)loadFixtures();else{$("settings").hidden=false;$("apiBase").value="";setMessage("Para cargar el calendario falta conectar el servidor seguro. Abre ⚙ y guarda la dirección del Worker cuando esté publicado.","warning");}
